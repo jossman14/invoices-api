@@ -2,180 +2,108 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\InvoiceRequest;
+use App\Http\Requests\ListRequest;
 use App\Models\Invoices;
-use App\Models\PaymentServices;
-use App\Models\WorkServices;
-use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Throwable;
 
 class InvoicesController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
+    public function index(ListRequest $request): JsonResponse
     {
-
-        $invoices = Invoices::where("deleted_at","=", null)->get();
-
-        foreach ($invoices as $key=>$invoice) {
-            //work services data
-            $temp_work_services = WorkServices::select('work_services.*')
-            ->where("invoices.invoice_number","=", $invoice->invoice_number)
-            ->leftJoin("invoices","invoices.id",'=','work_services.invoices_id')
-            ->get();
-            $invoices[$key]->{"work_services"} = $temp_work_services;
-
-            //payment services data
-            $temp_payment_services = PaymentServices::select('payment_services.*')
-            ->where("invoices.invoice_number","=", $invoice->invoice_number)
-            ->leftJoin("invoices","invoices.id",'=','payment_services.invoices_id')
-            ->get();
-            $invoices[$key]->{"payment_services"} = $temp_payment_services;
-        }
-
-        return response(
-            $invoices ,200);
+        return $request->respond(
+            Invoices::with(['workServices', 'paymentServices'])->orderBy('id')->paginate($request->perPage())
+        );
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(Request $request)
+    public function store(InvoiceRequest $request): JsonResponse
     {
-        if ($request->hasFile('signature')) {
-            $signature  = $request->file('signature');
-            $fileName   = time().'_'.$signature->getClientOriginalName();
-            $filePath   = $signature->storeAs('images/signature', $fileName, 'public');
+        $data = $request->validated();
+        $signature = isset($data['signature']) ? $this->storeSignature($data['signature']) : '';
+
+        try {
+            $invoice = DB::transaction(fn () => $this->createWithLines($data, $signature));
+        } catch (Throwable $e) {
+            if ($signature !== '') {
+                Storage::disk('public')->delete($signature);
+            }
+
+            throw $e;
         }
 
+        return response()->json($invoice);
+    }
+
+    public function show(string $invoice): JsonResponse
+    {
+        return response()->json(Invoices::with(['workServices', 'paymentServices'])->findOrFail($invoice));
+    }
+
+    public function update(InvoiceRequest $request, string $invoice): JsonResponse
+    {
+        $model = Invoices::findOrFail($invoice);
+        $data = $request->safe()->except('signature');
+
+        if (array_key_exists('note', $data)) {
+            $data['note'] ??= '';
+        }
+
+        if ($file = $request->file('signature')) {
+            $data['signature'] = $this->storeSignature($file);
+        }
+
+        $model->update($data);
+
+        return response()->json($model);
+    }
+
+    public function destroy(string $invoice): JsonResponse
+    {
+        Invoices::findOrFail($invoice)->delete();
+
+        // Ejaan "succes" dipertahankan: bagian dari kontrak lama.
+        return response()->json(['msg' => 'succes delete', 'callback' => 1]);
+    }
+
+    private function createWithLines(array $data, string $signature): Invoices
+    {
         $invoice = Invoices::create([
-
-            'customer' => $request->customer,
-            'address' => $request->address,
-            'invoice_number' => $request->invoice_number,
-            'date' => $request->date,
-            'expire_date' => $request->expire_date,
-            'note' => $request->note ?? '',
-            'signature' => $filePath ?? '',
-
+            ...array_intersect_key($data, array_flip(['customer', 'address', 'invoice_number', 'date', 'expire_date'])),
+            'note' => $data['note'] ?? '',
+            'signature' => $signature,
         ]);
 
-
-        for ($i=0; $i < count($request->description) ; $i++) {
-            WorkServices::create([
-                'invoices_id' => $invoice->id,
-                'description' => $request->description[$i] ?? '',
-                'amount' => $request->amount[$i] ?? 0,
-                'unit' => $request->unit[$i] ?? '',
-                'unit_price' => $request->unit_price[$i] ?? 0,
-                'total' => $request->total[$i] ?? 0,
+        foreach ($data['description'] ?? [] as $i => $description) {
+            $invoice->workServices()->create([
+                'description' => $description,
+                'amount' => $data['amount'][$i],
+                'unit' => $data['unit'][$i] ?? '',
+                'unit_price' => $data['unit_price'][$i],
+                'total' => $data['amount'][$i] * $data['unit_price'][$i],
             ]);
         }
 
-        for ($i=0; $i < count($request->payment) ; $i++) {
-
-            PaymentServices::create([
-                'invoices_id' => $invoice->id,
-                'payment' => $request->payment[$i] ?? '',
-                'due_date' => $request->due_date[$i] ?? '',
-                'invoice_portion' => $request->invoice_portion[$i] ?? 0,
-                'payment_amount' => $request->payment_amount[$i] ?? 0,
+        foreach ($data['payment'] ?? [] as $i => $payment) {
+            $invoice->paymentServices()->create([
+                'payment' => $payment,
+                'due_date' => $data['due_date'][$i],
+                'invoice_portion' => $data['invoice_portion'][$i],
+                'payment_amount' => $data['payment_amount'][$i],
             ]);
         }
 
-
-        return response($invoice ,200);
-
-
+        return $invoice;
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @param  \App\Models\Invoices  $invoices
-     * @return \Illuminate\Http\Response
-     */
-    public function show($invoices_id)
+    /** Nama berkas acak dan ekstensi diturunkan dari isi, bukan dari nama kiriman klien. */
+    private function storeSignature(UploadedFile $file): string
     {
-        $invoices = Invoices::where("deleted_at","=", null)->find($invoices_id);
-
-        //work services data
-        $temp_work_services = WorkServices::select('work_services.*')
-        ->where("invoices.id","=", $invoices_id)
-        ->leftJoin("invoices","invoices.id",'=','work_services.invoices_id')
-        ->get();
-        $invoices->{"work_services"} = $temp_work_services;
-
-        //payment services data
-        $temp_payment_services = PaymentServices::select('payment_services.*')
-        ->where("invoices.invoice_number","=", $invoices_id)
-        ->leftJoin("invoices","invoices.id",'=','payment_services.invoices_id')
-        ->get();
-        $invoices->{"payment_services"} = $temp_payment_services;
-
-
-        return response(
-            $invoices ,200);
-    }
-
-
-
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \App\Models\Invoices  $invoices
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, Invoices $invoices)
-    {
-        $invoice = Invoices::find($invoices);
-
-        if ($request->hasFile('signature')) {
-            $signature  = $request->file('signature');
-            $fileName   = time().'_'.$signature->getClientOriginalName();
-            $filePath   = $signature->storeAs('images/signature', $fileName, 'public');
-        }
-
-        $data = [
-            'id' => $request->id,
-            'customer' => $request->customer,
-            'address' => $request->address,
-            'invoice_number' => $request->invoice_number,
-            'date' => $request->date,
-            'expire_date' => $request->expire_date,
-            'note' => $request->note ?? '',
-            'signature' => $filePath ?? '',
-        ];
-
-        $invoice->update($data);
-        return response(
-            $invoice ,200);
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  \App\Models\Invoices  $invoices
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy($invoices)
-    {
-        $invoice = Invoices::destroy($invoices);
-        return response(["msg" => "succes delete", 'callback' => $invoice] ,200);
-    }
-
-    //add function for auto generate api docs
-    public function create(){
-        //
-    }
-    public function edit(){
-        //
+        return $file->store('images/signature', 'public')
+            ?: throw new RuntimeException('Gagal menyimpan tanda tangan.');
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToInvoice;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -9,8 +10,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class InvoiceStatus extends Model
 {
     use HasFactory;
+    use BelongsToInvoice;
     use SoftDeletes;
     protected $table = "invoice_statuses";
-    protected $fillable = ['invoices_id','paid','unpaid','payment_method','status',];
+    protected $fillable = ['invoices_id','paid','unpaid','payment_method','status'];
 
 }

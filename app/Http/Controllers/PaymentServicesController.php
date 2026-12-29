@@ -2,101 +2,46 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ListRequest;
+use App\Http\Requests\PaymentServiceRequest;
 use App\Models\PaymentServices;
-use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 
 class PaymentServicesController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
+    public function index(ListRequest $request): JsonResponse
     {
-        //
+        return $request->respond(PaymentServices::has('invoice')->orderBy('id')->paginate($request->perPage()));
     }
 
-
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(Request $request)
+    public function store(PaymentServiceRequest $request): JsonResponse
     {
-        $payment_services = PaymentServices::create([
-            'invoices_id' => $request->invoices_id,
-            'payment' => $request->payment ?? '',
-            'due_date' => $request->due_date ?? '',
-            'invoice_portion' => $request->invoice_portion ?? 0,
-            'payment_amount' => $request->payment_amount ?? 0,
-        ]);
-
-        return response(
-            $payment_services ,200);
+        // toArray() agar status tetap 200 (model baru yang dikembalikan langsung menjadi 201).
+        return response()->json(PaymentServices::create($request->validated())->toArray());
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function show($id)
+    /** Kontrak lama: dicari lewat nomor invoice dan mengembalikan baris pertamanya. */
+    public function show(string $invoice_number): JsonResponse
     {
-        $payment_services = PaymentServices::select('payment_services.*')
-            ->where("invoices.invoice_number","=", $id)
-            ->leftJoin("invoices","invoices.id",'=','payment_services.invoices_id')
-            ->first();
-
-            return response(
-                $payment_services ,200);
+        return response()->json(
+            PaymentServices::whereHas('invoice', fn ($query) => $query->where('invoice_number', $invoice_number))
+                ->orderBy('id')
+                ->firstOrFail()
+        );
     }
 
-
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, $id)
+    public function update(PaymentServiceRequest $request, string $payment_service): JsonResponse
     {
-        $payment_services = PaymentServices::find($id);
+        $record = PaymentServices::has('invoice')->findOrFail($payment_service);
+        $record->update($request->validated());
 
-        $data = [
-            'invoices_id' => $request->invoices_id,
-            'payment' => $request->payment ?? '',
-            'due_date' => $request->due_date ?? '',
-            'invoice_portion' => $request->invoice_portion ?? 0,
-            'payment_amount' => $request->payment_amount ?? 0,
-        ];
-
-        $payment_services->update($data);
-        return response(
-            $payment_services ,200);
+        return response()->json($record);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy($id)
+    public function destroy(string $payment_service): JsonResponse
     {
-        $payment_services = PaymentServices::destroy($id);
-        return response(["msg" => "succes delete", 'callback' => $payment_services] ,200);
-    }
+        PaymentServices::has('invoice')->findOrFail($payment_service)->delete();
 
-    //add function for auto generate api docs
-    public function create(){
-        //
-    }
-    public function edit(){
-        //
+        return response()->json(['msg' => 'succes delete', 'callback' => 1]);
     }
 }
