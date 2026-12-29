@@ -2,16 +2,11 @@
 
 namespace Tests\Feature;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
-
 /**
  * Mengunci perilaku API lama yang harus tetap ada: jalur, kode 200 dan bentuk respons.
  */
-class ApiContractTest extends TestCase
+class ApiContractTest extends ApiTestCase
 {
-    use RefreshDatabase;
-
     private const INVOICE_KEYS = [
         'id', 'customer', 'address', 'invoice_number', 'date', 'expire_date',
         'note', 'signature', 'created_at', 'updated_at',
@@ -27,24 +22,9 @@ class ApiContractTest extends TestCase
         'created_at', 'updated_at', 'deleted_at',
     ];
 
-    private function createInvoice(string $number = 'INV-1'): int
+    public function test_invoice_store_returns_the_invoice(): void
     {
-        return $this->postJson('/api/invoice', [
-            'customer' => 'Budi',
-            'address' => 'Jl. Contoh 1',
-            'invoice_number' => $number,
-            'date' => '2026-01-01',
-            'expire_date' => '2026-02-01',
-            'description' => ['Desain', 'Instalasi'],
-            'amount' => [2, 1],
-            'unit' => ['pcs', 'jam'],
-            'unit_price' => [1000, 500],
-            'total' => [2000, 500],
-            'payment' => ['DP'],
-            'due_date' => ['2026-01-10'],
-            'invoice_portion' => [50],
-            'payment_amount' => [1250],
-        ])->assertOk()->assertJsonStructure(self::INVOICE_KEYS)->json('id');
+        $this->postJson('/api/invoice', $this->invoicePayload())->assertOk()->assertJsonStructure(self::INVOICE_KEYS);
     }
 
     public function test_invoice_list_is_a_bare_array_with_lines(): void
