@@ -2,7 +2,11 @@
     "name": "laravel/laravel",
     "type": "project",
     "description": "REST API faktur (invoice) berbasis Laravel.",
-    "keywords": ["laravel", "invoice", "api"],
+    "keywords": [
+        "laravel",
+        "invoice",
+        "api"
+    ],
     "license": "MIT",
     "require": {
         "php": "^8.3",
@@ -49,6 +53,9 @@
     },
     "config": {
         "optimize-autoloader": true,
+        "platform": {
+            "php": "8.3.0"
+        },
         "preferred-install": "dist",
         "sort-packages": true
     },
