@@ -17,8 +17,8 @@ return new class extends Migration
 
     public function down(): void
     {
-        // MySQL menolak membuang satu-satunya indeks milik kunci asing; biarkan sampai tabelnya dihapus.
-        if (Schema::getConnection()->getDriverName() === 'mysql') {
+        // MySQL dan MariaDB menolak membuang satu-satunya indeks milik kunci asing; biarkan sampai tabelnya dihapus.
+        if (in_array(Schema::getConnection()->getDriverName(), ['mysql', 'mariadb'], true)) {
             return;
         }
 
