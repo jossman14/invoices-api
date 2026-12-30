@@ -1,64 +1,145 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400"></a></p>
+# Invoices API
 
-<p align="center">
-<a href="https://travis-ci.org/laravel/framework"><img src="https://travis-ci.org/laravel/framework.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+REST API faktur berbasis Laravel 13: invoice beserta baris pekerjaan (`work_services`), termin
+pembayaran (`payment_services`), dan catatan status pembayaran (`invoice_status`). Tidak ada antarmuka web.
 
-## About Laravel
+Spesifikasi lengkap: [`docs/openapi.yaml`](docs/openapi.yaml).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Kebutuhan
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- PHP 8.3 atau lebih baru dengan ekstensi `pdo_sqlite` atau `pdo_mysql`
+- Composer 2
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Menjalankan
 
-## Learning Laravel
+```bash
+composer install
+cp .env.example .env
+php artisan key:generate
+touch database/database.sqlite      # lewati bila memakai MySQL
+php artisan migrate
+php artisan storage:link            # agar berkas tanda tangan bisa diakses lewat /storage
+php artisan api:token saya@example.com
+php artisan serve                   # http://localhost:8000
+```
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+Data contoh untuk pengembangan lokal: `php artisan db:seed`.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains over 1500 video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+Di server, arahkan document root ke `public/`, biarkan `APP_DEBUG=false`, dan jangan izinkan
+PHP dijalankan dari dalam `public/storage`.
 
-## Laravel Sponsors
+### Variabel lingkungan
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the Laravel [Patreon page](https://patreon.com/taylorotwell).
+| Variabel | Kegunaan | Bawaan |
+|-|-|-|
+| `APP_KEY` | Kunci aplikasi (`php artisan key:generate`) | kosong |
+| `APP_DEBUG` | Detail galat di respons; jangan aktifkan di server | `false` |
+| `APP_URL` | URL publik aplikasi | `http://localhost` |
+| `DB_CONNECTION` | `sqlite` atau `mysql`; MySQL juga butuh `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | `sqlite` |
+| `CACHE_STORE` | Dipakai pembatas laju permintaan | `file` |
 
-### Premium Partners
+## Autentikasi
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Cubet Techno Labs](https://cubettech.com)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[Many](https://www.many.co.uk)**
-- **[Webdock, Fast VPS Hosting](https://www.webdock.io/en)**
-- **[DevSquad](https://devsquad.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[OP.GG](https://op.gg)**
-- **[WebReinvent](https://webreinvent.com/?utm_source=laravel&utm_medium=github&utm_campaign=patreon-sponsors)**
-- **[Lendio](https://lendio.com)**
+Semua endpoint `/api/*` memerlukan token:
 
-## Contributing
+```bash
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/invoice
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```bash
+php artisan api:token email@example.com --name=kasir --days=90   # --days=0: tanpa batas; bawaan 365
+php artisan api:token:revoke email@example.com                   # cabut semua token milik email itu
+```
 
-## Code of Conduct
+Token hanya ditampilkan sekali. Tidak ada akun, sandi, atau token bawaan, dan tidak ada login.
+Semua token mempunyai akses penuh ke semua data: API ini dibuat untuk satu organisasi.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Endpoint
 
-## Security Vulnerabilities
+| Metode | Jalur | Keterangan |
+|-|-|-|
+| GET, POST | `/api/invoice` | Daftar; buat invoice beserta baris dan termin |
+| GET, PUT, PATCH, DELETE | `/api/invoice/{id}` | Detail; ubah; hapus (soft delete) |
+| GET, POST | `/api/invoice_status` | Rekap per invoice; catat status |
+| GET | `/api/invoice_status/{idInvoice}` | Rekap satu invoice |
+| PUT, PATCH, DELETE | `/api/invoice_status/{idStatus}` | Ubah atau hapus catatan |
+| GET, POST | `/api/work_services` | Daftar; tambah baris pekerjaan |
+| GET | `/api/work_services/{nomorInvoice}` | Baris pertama milik nomor invoice itu |
+| PUT, PATCH, DELETE | `/api/work_services/{id}` | Ubah atau hapus baris |
+| GET, POST | `/api/payment_services` | Daftar; tambah termin |
+| GET | `/api/payment_services/{nomorInvoice}` | Termin pertama milik nomor invoice itu |
+| PUT, PATCH, DELETE | `/api/payment_services/{id}` | Ubah atau hapus termin |
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Aturan data:
 
-## License
+- Nominal dalam rupiah berupa bilangan bulat. `total` baris pekerjaan dihitung server dari `amount * unit_price`.
+- `invoice_number` unik dan tidak bisa dipakai ulang setelah invoice dihapus.
+- Tanggal berformat `YYYY-MM-DD`; `expire_date` tidak boleh sebelum `date`.
+- `signature` opsional: berkas PNG atau JPG maksimal 2 MB (`multipart/form-data`). Untuk mengganti lewat
+  unggahan, kirim `POST` dengan field `_method=PUT`.
+- Daftar dipaginasi: `?page=` dan `?per_page=` (bawaan 50, maksimal 100). Badan respons tetap larik polos;
+  jumlah data ada di header `X-Total-Count` dan tautan halaman di header `Link`.
+- Batas 60 permintaan per menit per pemilik token.
+- `total_paid` dan `total_unpaid` adalah jumlah semua catatan status; MySQL mengirimnya sebagai teks.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Contoh membuat invoice:
+
+```bash
+curl -X POST http://localhost:8000/api/invoice \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Accept: application/json" \
+  -d '{"customer":"PT Contoh","address":"Jl. Contoh 1","invoice_number":"INV-001",
+       "date":"2026-01-05","expire_date":"2026-02-05",
+       "description":["Desain"],"amount":[2],"unit":["hari"],"unit_price":[750000],
+       "payment":["DP"],"due_date":["2026-01-10"],"invoice_portion":[50],"payment_amount":[750000]}'
+```
+
+## Meningkatkan dari versi Laravel 8
+
+Versi ini mengubah kontrak. Sebelum memasang:
+
+1. Cadangkan database dan folder `storage/`.
+2. Sesuaikan `.env`: `APP_DEBUG=false`. `CACHE_DRIVER` lama masih dibaca.
+3. `composer install --no-dev`, lalu `php artisan migrate`. Bila sudah ada `invoice_number` ganda,
+   migrasi berhenti dan menyebutkannya; perbaiki datanya lalu ulangi. Migrasi tidak mengubah isi data.
+4. Buat token untuk setiap klien dan kirim header `Authorization`.
+5. Periksa `storage/app/public/images/signature` dan hapus berkas yang bukan gambar tanda tangan.
+
+Perubahan yang terlihat oleh klien:
+
+| Sebelumnya | Sekarang |
+|-|-|
+| Tanpa autentikasi | 401 tanpa token |
+| Daftar mengirim semua data | 50 per halaman |
+| Data tidak ada: 500 atau 200 kosong; hapus data tidak ada: 200 | 404 `{"message":"Resource not found."}` |
+| Data salah: 500 atau tersimpan dengan nilai kosong/nol | 422 dengan daftar galat |
+| `total` diambil dari klien | Dihitung server |
+| `PUT` sebagian mengosongkan field lain | `PUT` wajib lengkap; pakai `PATCH` untuk sebagian |
+| `last_status` berisi semua kombinasi yang pernah ada | Hanya catatan terbaru per invoice |
+| `GET .../create` dan `.../edit` (kosong) | 404 |
+| `GET /api/work_services`, `/api/payment_services` kosong | Daftar berpaginasi |
+| Halaman `/` bawaan Laravel | JSON singkat |
+| `/request-docs` dan `/sanctum/csrf-cookie` | Dihapus; lihat `docs/openapi.yaml` |
+
+## Pengujian
+
+```bash
+php vendor/bin/phpunit      # memakai SQLite di memori
+php vendor/bin/pint --test  # gaya kode
+```
+
+Untuk menguji di MySQL, atur `DB_CONNECTION=mysql` beserta `DB_*` ke database **khusus uji** (tes menghapus
+seluruh isinya).
+
+## Susunan kode
+
+```
+routes/api.php              rute, semuanya di balik auth:sanctum
+routes/console.php          perintah api:token
+app/Http/Requests/          validasi per resource dan paginasi
+app/Http/Controllers/       satu controller per resource
+app/Models/                 Invoices beserta relasi WorkServices, PaymentServices, InvoiceStatus
+database/migrations/        skema lama ditambah migrasi 2026 (indeks, BIGINT, nomor unik)
+bootstrap/app.php           routing, middleware, bentuk galat JSON
+```
+
+Catatan lain: [audit keamanan](docs/SECURITY_AUDIT.md), [riset pembanding](docs/RESEARCH.md).
