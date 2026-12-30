@@ -16,8 +16,8 @@ class CreateWorkServicesTable extends Migration
         Schema::create('work_services', function (Blueprint $table) {
             $table->id();
             $table->integer('invoices_id')->unsigned();
-            $table->foreign('invoices_id')->references("id")->on("invoices")->onUpdate('cascade')
-            ->onDelete('cascade');;
+            $table->foreign('invoices_id')->references('id')->on('invoices')->onUpdate('cascade')
+                ->onDelete('cascade');
             $table->string('description');
             $table->integer('amount');
             $table->string('unit');

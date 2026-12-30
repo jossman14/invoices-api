@@ -10,8 +10,8 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use RuntimeException;
 use Tests\TestCase;
+use Throwable;
 
 /**
  * Peningkatan dari skema lama (migrasi sampai 2022) tidak boleh mengubah atau menghilangkan data.
@@ -72,7 +72,7 @@ class MigrationTest extends TestCase
         $message = '';
         try {
             Artisan::call('migrate');
-        } catch (RuntimeException $e) {
+        } catch (Throwable $e) {
             $message = $e->getMessage();
         }
 

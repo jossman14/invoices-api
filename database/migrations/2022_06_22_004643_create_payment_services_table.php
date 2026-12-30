@@ -16,8 +16,8 @@ class CreatePaymentServicesTable extends Migration
         Schema::create('payment_services', function (Blueprint $table) {
             $table->id();
             $table->integer('invoices_id')->unsigned();
-            $table->foreign('invoices_id')->references("id")->on("invoices")->onUpdate('cascade')
-            ->onDelete('cascade');
+            $table->foreign('invoices_id')->references('id')->on('invoices')->onUpdate('cascade')
+                ->onDelete('cascade');
             $table->string('payment');
             $table->date('due_date');
             $table->integer('invoice_portion');

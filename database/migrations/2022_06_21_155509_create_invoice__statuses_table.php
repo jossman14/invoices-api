@@ -16,8 +16,8 @@ class CreateInvoiceStatusesTable extends Migration
         Schema::create('invoice_statuses', function (Blueprint $table) {
             $table->bigIncrements('id');
             $table->integer('invoices_id')->unsigned();
-            $table->foreign('invoices_id')->references("id")->on("invoices")->onUpdate('cascade')
-            ->onDelete('cascade');
+            $table->foreign('invoices_id')->references('id')->on('invoices')->onUpdate('cascade')
+                ->onDelete('cascade');
             $table->integer('paid');
             $table->integer('unpaid');
             $table->integer('payment_method');
