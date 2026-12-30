@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 class InvoiceTest extends ApiTestCase
 {
@@ -52,6 +53,19 @@ class InvoiceTest extends ApiTestCase
         $this->assertSame(0, Invoices::count());
         $this->assertSame(0, WorkServices::count());
         $this->assertSame(0, PaymentServices::count());
+    }
+
+    public function test_failure_midway_leaves_no_invoice_and_no_file(): void
+    {
+        Storage::fake('public');
+        PaymentServices::creating(fn () => throw new RuntimeException('gagal di tengah'));
+
+        $this->post('/api/invoice', $this->invoicePayload(['signature' => $this->upload('a.png', base64_decode(self::PNG))]),
+            ['Accept' => 'application/json'])->assertServerError();
+
+        $this->assertSame(0, Invoices::withTrashed()->count());
+        $this->assertSame(0, WorkServices::count());
+        $this->assertSame([], Storage::disk('public')->allFiles());
     }
 
     public function test_line_total_is_computed_by_the_server(): void
