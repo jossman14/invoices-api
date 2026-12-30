@@ -7,6 +7,7 @@ use App\Models\PaymentServices;
 use App\Models\WorkServices;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -75,6 +76,17 @@ class InvoiceTest extends ApiTestCase
 
         $this->deleteJson("/api/invoice/$id")->assertOk();
         $this->postJson('/api/invoice', $this->invoicePayload())->assertUnprocessable();
+    }
+
+    public function test_unique_violation_from_a_race_is_reported_as_409(): void
+    {
+        $this->createInvoice();
+        Route::post('/api/_race', fn () => Invoices::create([
+            'customer' => 'x', 'address' => 'x', 'invoice_number' => 'INV-1',
+            'date' => '2026-01-01', 'expire_date' => '2026-01-01', 'note' => '', 'signature' => '',
+        ]));
+
+        $this->postJson('/api/_race')->assertConflict()->assertExactJson(['message' => 'Resource already exists.']);
     }
 
     public function test_show_includes_payment_services(): void

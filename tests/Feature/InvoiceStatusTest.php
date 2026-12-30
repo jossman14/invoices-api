@@ -46,11 +46,11 @@ class InvoiceStatusTest extends ApiTestCase
         $this->postJson('/api/invoice_status', $this->statusPayload($invoice))->assertOk();
         $this->postJson('/api/invoice_status', $this->statusPayload($invoice, ['paid' => 900, 'unpaid' => 0, 'payment_method' => 1, 'status' => 0]))->assertOk();
 
-        $this->getJson('/api/invoice_status')->assertOk()
+        $response = $this->getJson('/api/invoice_status')->assertOk()
             ->assertJsonCount(1, 'complete_data')
             ->assertJsonPath('complete_data.0.last_status', 'Paid')
-            ->assertJsonPath('complete_data.0.last_payment_method', 'Bank Transfer')
-            ->assertJsonPath('recap_data.0.total_paid', 1000);
+            ->assertJsonPath('complete_data.0.last_payment_method', 'Bank Transfer');
+        $this->assertEquals(1000, $response->json('recap_data.0.total_paid'));
     }
 
     public function test_records_of_a_deleted_invoice_are_hidden(): void

@@ -2,23 +2,19 @@
 
 namespace Database\Factories;
 
+use App\Models\Invoices;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class InvoiceStatusFactory extends Factory
 {
-    /**
-     * Define the model's default state.
-     *
-     * @return array
-     */
-    public function definition()
+    public function definition(): array
     {
         return [
-            'invoices_id' => $this->faker->numberBetween($min = 1, $max = 20),
-            'paid' => $this->faker->numberBetween($min = 40, $max = 500),
-            'unpaid' => $this->faker->numberBetween($min = 40, $max = 1000),
-            'payment_method' => $this->faker->numberBetween($min = 0, $max = 1),
-            'status' => $this->faker->numberBetween($min = 0, $max = 3)
+            'invoices_id' => Invoices::factory(),
+            'paid' => fake()->numberBetween(0, 50) * 10_000,
+            'unpaid' => fake()->numberBetween(0, 50) * 10_000,
+            'payment_method' => fake()->numberBetween(0, 1),
+            'status' => fake()->numberBetween(0, 3),
         ];
     }
 }

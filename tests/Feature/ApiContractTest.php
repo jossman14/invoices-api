@@ -80,8 +80,9 @@ class ApiContractTest extends ApiTestCase
             ]],
         ];
 
-        $this->getJson('/api/invoice_status')->assertOk()->assertExactJson($expected);
-        $this->getJson("/api/invoice_status/$id")->assertOk()->assertExactJson($expected);
+        // assertEquals: MySQL mengirim hasil SUM() sebagai teks ("100"), SQLite sebagai angka.
+        $this->assertEquals($expected, $this->getJson('/api/invoice_status')->assertOk()->json());
+        $this->assertEquals($expected, $this->getJson("/api/invoice_status/$id")->assertOk()->json());
     }
 
     public function test_line_show_is_looked_up_by_invoice_number(): void

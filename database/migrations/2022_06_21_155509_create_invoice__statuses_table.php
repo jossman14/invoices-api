@@ -34,6 +34,6 @@ class CreateInvoiceStatusesTable extends Migration
      */
     public function down()
     {
-        Schema::dropIfExists('invoice__statuses');
+        Schema::dropIfExists('invoice_statuses');
     }
 }

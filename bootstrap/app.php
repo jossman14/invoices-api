@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -29,5 +30,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Pesan bawaan membocorkan nama kelas model.
         $exceptions->render(fn (NotFoundHttpException $e, Request $request) => $request->is('api/*')
             ? response()->json(['message' => 'Resource not found.'], 404)
+            : null);
+        // Dua permintaan bersamaan dapat lolos validasi "unique"; indeks database yang menahannya.
+        $exceptions->render(fn (UniqueConstraintViolationException $e, Request $request) => $request->is('api/*')
+            ? response()->json(['message' => 'Resource already exists.'], 409)
             : null);
     })->create();
