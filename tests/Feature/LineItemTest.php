@@ -67,4 +67,14 @@ class LineItemTest extends ApiTestCase
         $this->patchJson("/api/work_services/$id", ['amount' => 5])->assertOk()
             ->assertJsonPath('total', 500)->assertJsonPath('description', 'x');
     }
+
+    public function test_numbers_sent_as_form_fields_come_back_as_integers(): void
+    {
+        $invoice = $this->createInvoice();
+
+        $this->post('/api/work_services', [
+            'invoices_id' => (string) $invoice, 'description' => 'x', 'amount' => '3', 'unit_price' => '100',
+        ], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('invoices_id', $invoice)->assertJsonPath('amount', 3)->assertJsonPath('total', 300);
+    }
 }
