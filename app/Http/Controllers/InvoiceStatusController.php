@@ -2,158 +2,79 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\InvoiceStatusRequest;
+use App\Http\Requests\ListRequest;
+use App\Models\Invoices;
 use App\Models\InvoiceStatus;
-use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
 class InvoiceStatusController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
+    public function index(ListRequest $request): JsonResponse
     {
+        $page = Invoices::has('statuses')->orderBy('id')->paginate($request->perPage(), ['id']);
 
-        $recap_data = InvoiceStatus::select('invoices.invoice_number', 'invoices.customer',
-        DB::raw('SUM(invoice_statuses.paid) as total_paid'),
-        DB::raw('SUM(invoice_statuses.unpaid) as total_unpaid'),
-        )
-        ->leftJoin("invoices","invoices.id",'=','invoice_statuses.invoices_id')
-        ->where("invoices.deleted_at","=", null)
-        ->groupBy('invoices.invoice_number','invoices.customer',)
-        ->get();
-
-        $complete_data = InvoiceStatus::select('invoices.invoice_number', 'invoices.customer',
-        DB::raw('(CASE
-        WHEN invoice_statuses.payment_method = "0" THEN "Cash"
-        WHEN invoice_statuses.payment_method = "1" THEN "Bank Transfer"
-        END) AS last_payment_method'),
-        DB::raw('(CASE
-        WHEN invoice_statuses.status = "0" THEN "Paid"
-        WHEN invoice_statuses.status = "1" THEN "Unpaid"
-        WHEN invoice_statuses.status = "2" THEN "Dawn Payment"
-        WHEN invoice_statuses.status = "3" THEN "Overdue payment"
-        END) AS last_status'),)
-        ->leftJoin("invoices","invoices.id",'=','invoice_statuses.invoices_id')
-        ->where("invoices.deleted_at","=", null)
-        ->groupBy('invoices.invoice_number','invoices.customer', 'last_payment_method','last_status')
-        ->get();
-
-        return response(
-            [
-                'complete_data' => $complete_data,
-                'recap_data' => $recap_data,
-            ] ,200);
+        return $request->respond($page, $this->report($page->pluck('id')->all()));
     }
 
-
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(Request $request)
+    public function store(InvoiceStatusRequest $request): JsonResponse
     {
-        $invoice_status = InvoiceStatus::create([
-            'invoices_id' => $request->invoices_id,
-            'paid' => $request->paid ?? 0,
-            'unpaid' => $request->unpaid ?? 0,
-            'payment_method' => $request->payment_method ?? 0,
-            'status' => $request->status ?? 0,
-        ]);
+        // toArray() agar status tetap 200 (model baru yang dikembalikan langsung menjadi 201).
+        return response()->json(InvoiceStatus::create($request->validated())->toArray());
+    }
 
-        return response(
-            $invoice_status ,200);
+    /** Parameter adalah id invoice, bukan id catatan status. */
+    public function show(string $invoice_status): JsonResponse
+    {
+        return response()->json($this->report([Invoices::findOrFail($invoice_status)->id]));
+    }
+
+    public function update(InvoiceStatusRequest $request, string $invoice_status): JsonResponse
+    {
+        $record = InvoiceStatus::has('invoice')->findOrFail($invoice_status);
+        $record->update($request->validated());
+
+        return response()->json($record);
+    }
+
+    public function destroy(string $invoice_status): JsonResponse
+    {
+        InvoiceStatus::has('invoice')->findOrFail($invoice_status)->delete();
+
+        return response()->json(['msg' => 'succes delete', 'callback' => 1]);
     }
 
     /**
-     * Display the specified resource.
-     *
-     * @param  \App\Models\InvoiceStatus  $InvoiceStatus
-     * @return \Illuminate\Http\Response
+     * Rekap jumlah per invoice, serta metode dan status dari catatan terbaru masing-masing.
      */
-    public function show($InvoiceStatus)
+    private function report(array $invoiceIds): array
     {
+        $query = fn () => InvoiceStatus::query()
+            ->join('invoices', 'invoices.id', '=', 'invoice_statuses.invoices_id')
+            ->whereIn('invoices.id', $invoiceIds)
+            ->orderBy('invoices.id')
+            ->select('invoices.invoice_number', 'invoices.customer');
 
-        $recap_data = InvoiceStatus::select('invoices.invoice_number', 'invoices.customer',
-        DB::raw('SUM(invoice_statuses.paid) as total_paid'),
-        DB::raw('SUM(invoice_statuses.unpaid) as total_unpaid'),
-        )
-        ->leftJoin("invoices","invoices.id",'=','invoice_statuses.invoices_id')
-        ->where("invoices.id","=", $InvoiceStatus)
-        ->where("invoices.deleted_at","=", null)
-        ->groupBy('invoices.invoice_number','invoices.customer',)
-        ->get();
+        $latest = InvoiceStatus::query()->selectRaw('MAX(id)')
+            ->whereIn('invoices_id', $invoiceIds)
+            ->groupBy('invoices_id');
 
-        $complete_data = InvoiceStatus::select('invoices.invoice_number', 'invoices.customer',
-        DB::raw('(CASE
-        WHEN invoice_statuses.payment_method = "0" THEN "Cash"
-        WHEN invoice_statuses.payment_method = "1" THEN "Bank Transfer"
-        END) AS last_payment_method'),
-        DB::raw('(CASE
-        WHEN invoice_statuses.status = "0" THEN "Paid"
-        WHEN invoice_statuses.status = "1" THEN "Unpaid"
-        WHEN invoice_statuses.status = "2" THEN "Dawn Payment"
-        WHEN invoice_statuses.status = "3" THEN "Overdue payment"
-        END) AS last_status'),)
-        ->leftJoin("invoices","invoices.id",'=','invoice_statuses.invoices_id')
-        ->where("invoices.id","=", $InvoiceStatus)
-        ->where("invoices.deleted_at","=", null)
-        ->groupBy('invoices.invoice_number','invoices.customer', 'last_payment_method','last_status')
-        ->get();
-
-        return response(
-            [
-                'complete_data' => $complete_data,
-                'recap_data' => $recap_data,
-            ] ,200);
-    }
-
-
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \App\Models\InvoiceStatus  $InvoiceStatus
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, InvoiceStatus $InvoiceStatus)
-    {
-        $invoice_status = InvoiceStatus::find($InvoiceStatus);
-
-        $data = [
-            'invoices_id' => $request->invoices_id,
-            'paid' => $request->paid ?? 0,
-            'unpaid' => $request->unpaid ?? 0,
-            'payment_method' => $request->payment_method ?? 0,
-            'status' => $request->status ?? 0,
+        return [
+            'complete_data' => $query()
+                ->addSelect(
+                    DB::raw("CASE invoice_statuses.payment_method WHEN 0 THEN 'Cash' WHEN 1 THEN 'Bank Transfer' END AS last_payment_method"),
+                    DB::raw("CASE invoice_statuses.status WHEN 0 THEN 'Paid' WHEN 1 THEN 'Unpaid' WHEN 2 THEN 'Dawn Payment' WHEN 3 THEN 'Overdue payment' END AS last_status"),
+                )
+                ->whereIn('invoice_statuses.id', $latest)
+                ->get(),
+            'recap_data' => $query()
+                ->addSelect(
+                    DB::raw('SUM(invoice_statuses.paid) as total_paid'),
+                    DB::raw('SUM(invoice_statuses.unpaid) as total_unpaid'),
+                )
+                ->groupBy('invoices.id', 'invoices.invoice_number', 'invoices.customer')
+                ->get(),
         ];
-
-        $invoice_status->update($data);
-        return response(
-            $invoice_status ,200);
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  \App\Models\InvoiceStatus  $InvoiceStatus
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy($InvoiceStatus)
-    {
-        $invoice_status = InvoiceStatus::destroy($InvoiceStatus);
-        return response(["msg" => "succes delete", 'callback' => $invoice_status] ,200);
-    }
-
-    //add function for auto generate api docs
-    public function create(){
-        //
-    }
-    public function edit(){
-        //
     }
 }

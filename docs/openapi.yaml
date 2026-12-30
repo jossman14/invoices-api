@@ -1,0 +1,1478 @@
+openapi: 3.1.0
+info:
+  title: Invoices API
+  version: 2.0.0
+  description: API faktur. Semua endpoint /api/* membutuhkan token (php artisan api:token <email>). Nominal dalam
+    rupiah, bilangan bulat. Batas 60 permintaan per menit per pemilik token.
+servers:
+- url: http://localhost:8000
+security:
+- bearerAuth: []
+paths:
+  /:
+    get:
+      tags:
+      - info
+      operationId: root
+      summary: Penanda layanan
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  message:
+                    type: string
+                required:
+                - name
+                - message
+  /api/invoice:
+    get:
+      tags:
+      - invoice
+      operationId: listInvoices
+      summary: Daftar invoice beserta barisnya
+      parameters:
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/perPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InvoiceWithLines'
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+            X-Page:
+              $ref: '#/components/headers/X-Page'
+            X-Per-Page:
+              $ref: '#/components/headers/X-Per-Page'
+            Link:
+              $ref: '#/components/headers/Link'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    post:
+      tags:
+      - invoice
+      operationId: createInvoice
+      summary: Buat invoice beserta baris dan termin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceCreate'
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                customer:
+                  type: string
+                  maxLength: 255
+                address:
+                  type: string
+                  maxLength: 255
+                invoice_number:
+                  type: string
+                  maxLength: 255
+                  description: Unik, termasuk terhadap invoice yang sudah dihapus.
+                date:
+                  type: string
+                  format: date
+                expire_date:
+                  type: string
+                  format: date
+                  description: Tidak boleh sebelum date.
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 10000
+                description:
+                  type: array
+                  items:
+                    type: string
+                    maxLength: 255
+                  maxItems: 200
+                amount:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 0
+                    maximum: 1000000
+                  maxItems: 200
+                unit:
+                  type: array
+                  items:
+                    type:
+                    - string
+                    - 'null'
+                    maxLength: 50
+                unit_price:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 0
+                    maximum: 1000000000
+                  maxItems: 200
+                payment:
+                  type: array
+                  items:
+                    type: string
+                    maxLength: 255
+                  maxItems: 200
+                due_date:
+                  type: array
+                  items:
+                    type: string
+                    format: date
+                  maxItems: 200
+                invoice_portion:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 0
+                    maximum: 100
+                  maxItems: 200
+                payment_amount:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 0
+                    maximum: 1000000000000000
+                  maxItems: 200
+                signature:
+                  type: string
+                  format: binary
+                  description: PNG atau JPG, maksimal 2 MB.
+              required:
+              - customer
+              - address
+              - invoice_number
+              - date
+              - expire_date
+      responses:
+        '200':
+          description: Invoice tersimpan (tanpa baris)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /api/invoice/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Id invoice
+      schema:
+        type: integer
+    get:
+      tags:
+      - invoice
+      operationId: showInvoice
+      summary: Detail invoice
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceWithLines'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    put:
+      tags:
+      - invoice
+      operationId: replaceInvoice
+      summary: Ganti data invoice (baris tidak ikut)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceReplace'
+          multipart/form-data:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/InvoiceReplace'
+              - type: object
+                properties:
+                  signature:
+                    type: string
+                    format: binary
+                    description: PNG atau JPG, maksimal 2 MB.
+                  _method:
+                    type: string
+                    enum:
+                    - PUT
+                    - PATCH
+                    description: 'Untuk unggah berkas: kirim POST dengan _method.'
+                required: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    patch:
+      tags:
+      - invoice
+      operationId: updateInvoice
+      summary: Ubah sebagian data invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoicePatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    delete:
+      tags:
+      - invoice
+      operationId: deleteInvoice
+      summary: Hapus invoice (soft delete)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deleted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /api/invoice_status:
+    get:
+      tags:
+      - invoice_status
+      operationId: listStatusReport
+      summary: Rekap status per invoice
+      parameters:
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/perPage'
+      responses:
+        '200':
+          description: OK. Paginasi menurut invoice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusReport'
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+            X-Page:
+              $ref: '#/components/headers/X-Page'
+            X-Per-Page:
+              $ref: '#/components/headers/X-Per-Page'
+            Link:
+              $ref: '#/components/headers/Link'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    post:
+      tags:
+      - invoice_status
+      operationId: createStatus
+      summary: Catat status pembayaran
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceStatusInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /api/invoice_status/{id}:
+    get:
+      tags:
+      - invoice_status
+      operationId: showStatusReport
+      summary: Rekap status satu invoice
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Id INVOICE
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusReport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    put:
+      tags:
+      - invoice_status
+      operationId: replaceStatus
+      summary: Ganti catatan status
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Id catatan status
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceStatusInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    patch:
+      tags:
+      - invoice_status
+      operationId: updateStatus
+      summary: Ubah sebagian catatan status
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Id catatan status
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceStatusPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    delete:
+      tags:
+      - invoice_status
+      operationId: deleteStatus
+      summary: Hapus catatan status
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Id catatan status
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deleted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /api/work_services:
+    get:
+      tags:
+      - work_services
+      operationId: listWorkServices
+      summary: Daftar baris pekerjaan
+      parameters:
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/perPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkService'
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+            X-Page:
+              $ref: '#/components/headers/X-Page'
+            X-Per-Page:
+              $ref: '#/components/headers/X-Per-Page'
+            Link:
+              $ref: '#/components/headers/Link'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    post:
+      tags:
+      - work_services
+      operationId: createWorkService
+      summary: Tambah baris pekerjaan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkServiceInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkService'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /api/work_services/{id}:
+    get:
+      tags:
+      - work_services
+      operationId: showWorkServiceByInvoiceNumber
+      summary: Baris pekerjaan pertama milik sebuah nomor invoice
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: NOMOR INVOICE (bukan id). Nomor yang mengandung "/" tidak bisa dicari.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkService'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    put:
+      tags:
+      - work_services
+      operationId: replaceWorkService
+      summary: Ganti baris pekerjaan
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Id baris pekerjaan
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkServiceInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkService'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          description: Metode tidak berlaku untuk parameter ini.
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    patch:
+      tags:
+      - work_services
+      operationId: updateWorkService
+      summary: Ubah sebagian baris pekerjaan
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Id baris pekerjaan
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkServicePatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkService'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          description: Metode tidak berlaku untuk parameter ini.
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    delete:
+      tags:
+      - work_services
+      operationId: deleteWorkService
+      summary: Hapus baris pekerjaan
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Id baris pekerjaan
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deleted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          description: Metode tidak berlaku untuk parameter ini.
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /api/payment_services:
+    get:
+      tags:
+      - payment_services
+      operationId: listPaymentServices
+      summary: Daftar termin pembayaran
+      parameters:
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/perPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaymentService'
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+            X-Page:
+              $ref: '#/components/headers/X-Page'
+            X-Per-Page:
+              $ref: '#/components/headers/X-Per-Page'
+            Link:
+              $ref: '#/components/headers/Link'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    post:
+      tags:
+      - payment_services
+      operationId: createPaymentService
+      summary: Tambah termin pembayaran
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentServiceInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentService'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+  /api/payment_services/{id}:
+    get:
+      tags:
+      - payment_services
+      operationId: showPaymentServiceByInvoiceNumber
+      summary: Termin pembayaran pertama milik sebuah nomor invoice
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: NOMOR INVOICE (bukan id). Nomor yang mengandung "/" tidak bisa dicari.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentService'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    put:
+      tags:
+      - payment_services
+      operationId: replacePaymentService
+      summary: Ganti termin pembayaran
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Id termin pembayaran
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentServiceInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentService'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          description: Metode tidak berlaku untuk parameter ini.
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    patch:
+      tags:
+      - payment_services
+      operationId: updatePaymentService
+      summary: Ubah sebagian termin pembayaran
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Id termin pembayaran
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentServicePatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentService'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          description: Metode tidak berlaku untuk parameter ini.
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+    delete:
+      tags:
+      - payment_services
+      operationId: deletePaymentService
+      summary: Hapus termin pembayaran
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Id termin pembayaran
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deleted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          description: Metode tidak berlaku untuk parameter ini.
+        '429':
+          $ref: '#/components/responses/TooMany'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000000
+        default: 1
+    perPage:
+      name: per_page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+  headers:
+    X-Total-Count:
+      description: Jumlah seluruh data
+      schema:
+        type: integer
+    X-Page:
+      description: Halaman saat ini
+      schema:
+        type: integer
+    X-Per-Page:
+      description: Ukuran halaman
+      schema:
+        type: integer
+    Link:
+      description: Tautan prev/next; tidak ada bila hanya satu halaman
+      schema:
+        type: string
+  responses:
+    Unauthorized:
+      description: Token tidak ada, salah, atau kedaluwarsa
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Message'
+    NotFound:
+      description: Data tidak ditemukan
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Message'
+    Conflict:
+      description: Nomor invoice bentrok akibat permintaan bersamaan
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Message'
+    Invalid:
+      description: Data tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationError'
+    TooMany:
+      description: Terlalu banyak permintaan
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Message'
+  schemas:
+    Invoice:
+      type: object
+      properties:
+        customer:
+          type: string
+        address:
+          type: string
+        invoice_number:
+          type: string
+        date:
+          type: string
+          format: date
+        expire_date:
+          type: string
+          format: date
+        note:
+          type: string
+        signature:
+          type: string
+          description: 'Path relatif pada disk publik (URL: /storage/{path}); kosong bila tidak ada.'
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        deleted_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Tidak ada pada respons pembuatan.
+      required:
+      - customer
+      - address
+      - invoice_number
+      - date
+      - expire_date
+      - note
+      - signature
+      - id
+      - created_at
+      - updated_at
+    InvoiceWithLines:
+      allOf:
+      - $ref: '#/components/schemas/Invoice'
+      - type: object
+        properties:
+          work_services:
+            type: array
+            items:
+              $ref: '#/components/schemas/WorkService'
+          payment_services:
+            type: array
+            items:
+              $ref: '#/components/schemas/PaymentService'
+        required:
+        - work_services
+        - payment_services
+    WorkService:
+      type: object
+      properties:
+        invoices_id:
+          type: integer
+        description:
+          type: string
+        amount:
+          type: integer
+        unit:
+          type: string
+        unit_price:
+          type: integer
+        total:
+          type: integer
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        deleted_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Tidak ada pada respons pembuatan.
+      required:
+      - invoices_id
+      - description
+      - amount
+      - unit
+      - unit_price
+      - total
+      - id
+      - created_at
+      - updated_at
+    PaymentService:
+      type: object
+      properties:
+        invoices_id:
+          type: integer
+        payment:
+          type: string
+        due_date:
+          type: string
+          format: date
+        invoice_portion:
+          type: integer
+        payment_amount:
+          type: integer
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        deleted_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Tidak ada pada respons pembuatan.
+      required:
+      - invoices_id
+      - payment
+      - due_date
+      - invoice_portion
+      - payment_amount
+      - id
+      - created_at
+      - updated_at
+    InvoiceStatus:
+      type: object
+      properties:
+        invoices_id:
+          type: integer
+        paid:
+          type: integer
+        unpaid:
+          type: integer
+        payment_method:
+          type: integer
+          enum:
+          - 0
+          - 1
+        status:
+          type: integer
+          enum:
+          - 0
+          - 1
+          - 2
+          - 3
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        deleted_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Tidak ada pada respons pembuatan.
+      required:
+      - invoices_id
+      - paid
+      - unpaid
+      - payment_method
+      - status
+      - id
+      - created_at
+      - updated_at
+    StatusReport:
+      type: object
+      properties:
+        complete_data:
+          type: array
+          description: Catatan status terbaru per invoice.
+          items:
+            type: object
+            properties:
+              invoice_number:
+                type: string
+              customer:
+                type: string
+              last_payment_method:
+                type:
+                - string
+                - 'null'
+                enum:
+                - Cash
+                - Bank Transfer
+                - null
+              last_status:
+                type:
+                - string
+                - 'null'
+                enum:
+                - Paid
+                - Unpaid
+                - Dawn Payment
+                - Overdue payment
+                - null
+            required:
+            - invoice_number
+            - customer
+            - last_payment_method
+            - last_status
+        recap_data:
+          type: array
+          items:
+            type: object
+            properties:
+              invoice_number:
+                type: string
+              customer:
+                type: string
+              total_paid:
+                type:
+                - integer
+                - string
+                description: Jumlah semua catatan. SQLite mengirim angka, MySQL mengirim teks.
+              total_unpaid:
+                type:
+                - integer
+                - string
+                description: Jumlah semua catatan. SQLite mengirim angka, MySQL mengirim teks.
+            required:
+            - invoice_number
+            - customer
+            - total_paid
+            - total_unpaid
+      required:
+      - complete_data
+      - recap_data
+    InvoiceCreate:
+      type: object
+      properties:
+        customer:
+          type: string
+          maxLength: 255
+        address:
+          type: string
+          maxLength: 255
+        invoice_number:
+          type: string
+          maxLength: 255
+          description: Unik, termasuk terhadap invoice yang sudah dihapus.
+        date:
+          type: string
+          format: date
+        expire_date:
+          type: string
+          format: date
+          description: Tidak boleh sebelum date.
+        note:
+          type:
+          - string
+          - 'null'
+          maxLength: 10000
+        description:
+          type: array
+          items:
+            type: string
+            maxLength: 255
+          maxItems: 200
+        amount:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 1000000
+          maxItems: 200
+        unit:
+          type: array
+          items:
+            type:
+            - string
+            - 'null'
+            maxLength: 50
+        unit_price:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 1000000000
+          maxItems: 200
+        payment:
+          type: array
+          items:
+            type: string
+            maxLength: 255
+          maxItems: 200
+        due_date:
+          type: array
+          items:
+            type: string
+            format: date
+          maxItems: 200
+        invoice_portion:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 100
+          maxItems: 200
+        payment_amount:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 1000000000000000
+          maxItems: 200
+      required:
+      - customer
+      - address
+      - invoice_number
+      - date
+      - expire_date
+      description: Baris pekerjaan (description, amount, unit, unit_price) dan termin (payment, due_date, invoice_portion,
+        payment_amount) adalah larik sejajar; larik pendamping harus sama panjang. "total" diabaikan dan dihitung
+        server.
+    InvoiceReplace:
+      type: object
+      properties:
+        customer:
+          type: string
+          maxLength: 255
+        address:
+          type: string
+          maxLength: 255
+        invoice_number:
+          type: string
+          maxLength: 255
+          description: Unik, termasuk terhadap invoice yang sudah dihapus.
+        date:
+          type: string
+          format: date
+        expire_date:
+          type: string
+          format: date
+          description: Tidak boleh sebelum date.
+        note:
+          type:
+          - string
+          - 'null'
+          maxLength: 10000
+      required:
+      - customer
+      - address
+      - invoice_number
+      - date
+      - expire_date
+    InvoicePatch:
+      type: object
+      properties:
+        customer:
+          type: string
+          maxLength: 255
+        address:
+          type: string
+          maxLength: 255
+        invoice_number:
+          type: string
+          maxLength: 255
+          description: Unik, termasuk terhadap invoice yang sudah dihapus.
+        date:
+          type: string
+          format: date
+        expire_date:
+          type: string
+          format: date
+          description: Tidak boleh sebelum date.
+        note:
+          type:
+          - string
+          - 'null'
+          maxLength: 10000
+      description: 'PATCH: hanya field yang diubah.'
+    WorkServiceInput:
+      type: object
+      properties:
+        invoices_id:
+          type: integer
+          description: Invoice yang belum dihapus.
+        description:
+          type: string
+          maxLength: 255
+        amount:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+        unit:
+          type:
+          - string
+          - 'null'
+          maxLength: 50
+        unit_price:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+      required:
+      - invoices_id
+      - description
+      - amount
+      - unit_price
+    WorkServicePatch:
+      type: object
+      properties:
+        invoices_id:
+          type: integer
+          description: Invoice yang belum dihapus.
+        description:
+          type: string
+          maxLength: 255
+        amount:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+        unit:
+          type:
+          - string
+          - 'null'
+          maxLength: 50
+        unit_price:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+      description: 'PATCH: hanya field yang diubah.'
+    PaymentServiceInput:
+      type: object
+      properties:
+        invoices_id:
+          type: integer
+        payment:
+          type: string
+          maxLength: 255
+        due_date:
+          type: string
+          format: date
+        invoice_portion:
+          type: integer
+          minimum: 0
+          maximum: 100
+        payment_amount:
+          type: integer
+          minimum: 0
+          maximum: 1000000000000000
+      required:
+      - invoices_id
+      - payment
+      - due_date
+      - invoice_portion
+      - payment_amount
+    PaymentServicePatch:
+      type: object
+      properties:
+        invoices_id:
+          type: integer
+        payment:
+          type: string
+          maxLength: 255
+        due_date:
+          type: string
+          format: date
+        invoice_portion:
+          type: integer
+          minimum: 0
+          maximum: 100
+        payment_amount:
+          type: integer
+          minimum: 0
+          maximum: 1000000000000000
+      description: 'PATCH: hanya field yang diubah.'
+    InvoiceStatusInput:
+      type: object
+      properties:
+        invoices_id:
+          type: integer
+        paid:
+          type: integer
+          minimum: 0
+          maximum: 1000000000000000
+        unpaid:
+          type: integer
+          minimum: 0
+          maximum: 1000000000000000
+        payment_method:
+          type: integer
+          enum:
+          - 0
+          - 1
+          description: 0 Cash, 1 Bank Transfer
+        status:
+          type: integer
+          enum:
+          - 0
+          - 1
+          - 2
+          - 3
+          description: 0 Paid, 1 Unpaid, 2 Dawn Payment, 3 Overdue payment
+      required:
+      - invoices_id
+      - paid
+      - unpaid
+      - payment_method
+      - status
+    InvoiceStatusPatch:
+      type: object
+      properties:
+        invoices_id:
+          type: integer
+        paid:
+          type: integer
+          minimum: 0
+          maximum: 1000000000000000
+        unpaid:
+          type: integer
+          minimum: 0
+          maximum: 1000000000000000
+        payment_method:
+          type: integer
+          enum:
+          - 0
+          - 1
+          description: 0 Cash, 1 Bank Transfer
+        status:
+          type: integer
+          enum:
+          - 0
+          - 1
+          - 2
+          - 3
+          description: 0 Paid, 1 Unpaid, 2 Dawn Payment, 3 Overdue payment
+      description: 'PATCH: hanya field yang diubah.'
+    Deleted:
+      type: object
+      properties:
+        msg:
+          type: string
+          const: succes delete
+        callback:
+          type: integer
+          const: 1
+      required:
+      - msg
+      - callback
+    Message:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+      - message
+    ValidationError:
+      type: object
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+      required:
+      - message
+      - errors

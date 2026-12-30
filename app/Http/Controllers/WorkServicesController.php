@@ -2,102 +2,55 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ListRequest;
+use App\Http\Requests\WorkServiceRequest;
 use App\Models\WorkServices;
-use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 
 class WorkServicesController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
+    public function index(ListRequest $request): JsonResponse
     {
-
+        return $request->respond(WorkServices::has('invoice')->orderBy('id')->paginate($request->perPage()));
     }
 
-
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(Request $request)
+    public function store(WorkServiceRequest $request): JsonResponse
     {
-        $work_services =  WorkServices::create([
-            'invoices_id' => $request->invoices_id,
-            'description' => $request->description ?? '',
-            'amount' => $request->amount ?? 0,
-            'unit' => $request->unit ?? '',
-            'unit_price' => $request->unit_price ?? 0,
-            'total' => $request->total ?? 0,
-        ]);
+        $record = new WorkServices($request->validated());
+        $this->save($record);
 
-        return response(
-            $work_services ,200);
+        return response()->json($record->toArray());
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function show($id)
+    /** Kontrak lama: dicari lewat nomor invoice dan mengembalikan baris pertamanya. */
+    public function show(string $invoice_number): JsonResponse
     {
-        $work_services = WorkServices::select('work_services.*')
-            ->where("invoices.invoice_number","=", $id)
-            ->leftJoin("invoices","invoices.id",'=','work_services.invoices_id')
-            ->first();
-
-            return response(
-                $work_services ,200);
+        return response()->json(
+            WorkServices::whereHas('invoice', fn ($query) => $query->where('invoice_number', $invoice_number))
+                ->orderBy('id')
+                ->firstOrFail()
+        );
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, $id)
+    public function update(WorkServiceRequest $request, string $work_service): JsonResponse
     {
-        $work_services = WorkServices::find($id);
+        $record = WorkServices::has('invoice')->findOrFail($work_service);
+        $this->save($record->fill($request->validated()));
 
-        $data = [
-            'invoices_id' => $request->invoices_id,
-            'description' => $request->description ?? '',
-            'amount' => $request->amount ?? 0,
-            'unit' => $request->unit ?? '',
-            'unit_price' => $request->unit_price ?? 0,
-            'total' => $request->total ?? 0,
-        ];
-
-        $work_services->update($data);
-        return response(
-            $work_services ,200);
+        return response()->json($record);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy($id)
+    public function destroy(string $work_service): JsonResponse
     {
-        $work_services = WorkServices::destroy($id);
-        return response(["msg" => "succes delete", 'callback' => $work_services] ,200);
+        WorkServices::has('invoice')->findOrFail($work_service)->delete();
+
+        return response()->json(['msg' => 'succes delete', 'callback' => 1]);
     }
 
-    //add function for auto generate api docs
-    public function create(){
-        //
-    }
-    public function edit(){
-        //
+    private function save(WorkServices $record): void
+    {
+        $record->unit ??= '';
+        $record->total = $record->amount * $record->unit_price;
+        $record->save();
     }
 }
